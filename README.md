@@ -79,6 +79,11 @@ para evitar falsas alarmas.
   y notificaciones nativas vs. flotantes.
 - Barra de menús: mini-gráfica y **icono compacto**.
 - **Idioma**: Automático (sistema) / Español / English.
+- **Restablecer ajustes…**: borra todas las preferencias y vuelve a
+  los valores de fábrica.
+
+### Acerca de (menú del icono)
+Ventana con la versión, los atajos de teclado completos y datos de la app.
 
 > 💡 Si te preguntas por qué siempre estás "al 60 %": macOS usa la RAM
 > libre como caché a propósito y la libera al instante cuando una app la
@@ -115,8 +120,62 @@ y activa «Iniciar al arrancar» en el menú de la app.
 ```
 Sources/main.swift    — todo el código (barra, panel, gestor, ajustes, avisos)
 Tools/make_icon.swift — genera el icono del app (vectorial → .icns)
-build.sh              — compila y empaqueta RamMonitor.app
+build.sh              — compila y empaqueta RamMonitor.app + DMG
 ```
+
+El proyecto está versionado con git (rama `main`); los artefactos de
+compilación (`RamMonitor.app`, `RamMonitor.dmg`, icns) están en `.gitignore`.
+
+## Distribución (compartir la app con otros Macs)
+
+Tal como está, el binario lleva **firma ad-hoc**: funciona en tu Mac, pero
+en otros Macs Gatekeeper mostrará el aviso de "no se puede verificar"
+(se puede superar con clic derecho → Abrir, o borrando la cuarentena con
+`xattr -dr com.apple.quarantine`). Para distribuirla sin avisos:
+
+1. **Apple Developer Program** (99 USD/año) en developer.apple.com.
+
+2. Crea un certificado **Developer ID Application** (en el portal, en
+   Certificates) y añádelo al Llavero.
+
+3. Firma con *hardened runtime* (requisito de notarización):
+
+   ```bash
+   ./build.sh
+   codesign --force --options runtime \
+     --sign "Developer ID Application: TU NOMBRE (TEAMID)" RamMonitor.app
+   ```
+
+   > Con el hardened runtime activo, verifica que cerrar procesos y la
+   > purga de caché sigan funcionando (deberían: no se usan APIs que
+   > requieran entitlements).
+
+4. **Notariza** el binario:
+
+   ```bash
+   # una sola vez: guarda tus credenciales
+   xcrun notarytool store-credentials RamMonitor-Creds \
+     --apple-id tu@correo.com --team-id TEAMID
+
+   # crea el zip y envíalo
+   ditto -c -k --keepParent RamMonitor.app RamMonitor.zip
+   xcrun notarytool submit RamMonitor.zip --keychain-profile RamMonitor-Creds --wait
+
+   # sella el ticket de notarización en la app
+   xcrun stapler staple RamMonitor.app
+   ```
+
+5. Regenera el DMG **después** de firmar y notarizar:
+
+   ```bash
+   # reconstruye solo el dmg (sin recompilar):
+   rm -f RamMonitor.dmg
+   STAGING=$(mktemp -d) && cp -R RamMonitor.app $STAGING/ \
+     && ln -s /Applications $STAGING/Applications \
+     && hdiutil create -volname RamMonitor -srcfolder $STAGING -format UDZO RamMonitor.dmg
+   ```
+
+Con eso, cualquier Mac lo abrirá sin avisos de Gatekeeper.
 
 ## Preferencias (defaults)
 
