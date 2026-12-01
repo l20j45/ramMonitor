@@ -1,0 +1,8 @@
+# Artefactos de compilación (se generan con ./build.sh)
+RamMonitor.app/
+RamMonitor.dmg
+AppIcon.iconset/
+Resources/AppIcon.icns
+
+# Sistema
+.DS_Store
